@@ -118,7 +118,10 @@ interface FileUploadResponse {
     created_at?: string;
 }
 interface FileJobStatusOptions {
-    /** Long-polling seconds (0-300). */
+    /**
+     * Long-polling seconds (0-90). The request returns as soon as the job is completed,
+     * completed_with_warning, failed, cancelled or paused, with the same full object.
+     */
     timeout?: number;
 }
 type FileJobStatus = 'preparing' | 'pending' | 'running' | 'processing' | 'merging' | 'paused' | 'completed' | 'completed_with_warning' | 'failed' | 'cancelled';
@@ -129,6 +132,8 @@ interface FileJobRuntimeHints {
 }
 interface FileJobStatusResponse {
     task_id: string;
+    /** Original name of the uploaded file. */
+    file_name?: string | null;
     status: FileJobStatus;
     stage?: 'verifying' | 'retry_tail' | 'generating_report' | null;
     pending_retry_emails?: number | null;
@@ -180,6 +185,39 @@ interface FileJobStatusResponse {
     /** @deprecated The API returns `progress`. */
     progress_percent?: number;
 }
+interface FileJobListOptions {
+    /** 1-100, default 20. */
+    limit?: number;
+    status?: FileJobStatus;
+    /** `next_cursor` of the previous page. */
+    cursor?: string;
+}
+/** One job in `GET /v1/verify/file`: a subset of `FileJobStatusResponse`. */
+interface FileJobListItem {
+    task_id: string;
+    status: FileJobStatus;
+    file_name?: string | null;
+    progress: number;
+    total_emails: number;
+    processed_emails: number;
+    valid_emails: number;
+    invalid_emails: number;
+    role_emails: number;
+    catchall_emails: number;
+    unknown_emails: number;
+    risky_emails: number;
+    disposable_emails: number;
+    started_at?: string;
+    completed_at?: string | null;
+    error_message?: string | null;
+    result_download_available?: boolean;
+    download_url?: string | null;
+}
+interface FileJobPage {
+    items: FileJobListItem[];
+    has_more: boolean;
+    next_cursor?: string | null;
+}
 interface FileJobResultsOptions {
     valid?: boolean;
     invalid?: boolean;
@@ -198,7 +236,7 @@ interface CreditsResponse {
     credits_added: number;
     last_updated: string;
 }
-type WebhookEvent = 'file.completed' | 'file.failed';
+type WebhookEvent = 'file.completed' | 'file.failed' | 'domain_search.completed' | 'domain_search.batch_completed';
 interface WebhookConfig {
     url: string;
     events: WebhookEvent[];
@@ -216,29 +254,71 @@ interface Webhook {
     created_at: string;
     updated_at: string;
 }
-interface WebhookPayload {
-    event: WebhookEvent;
-    timestamp: string;
-    data: {
-        job_id: string;
-        file_name: string;
-        total_emails: number;
-        valid_emails: number;
-        invalid_emails: number;
-        role_emails: number;
-        catchall_emails: number;
-        unknown_emails: number;
-        disposable_emails: number;
-        credits_used: number;
-        process_time_seconds: number;
-        download_url: string;
-        direct_download_url?: string;
-        direct_download_expires_at?: string;
-        error_message?: string;
-        /** @deprecated No longer sent. */
-        result_file_path?: string;
-    };
+/** `data` of `file.completed` and `file.failed`. */
+interface FileWebhookData {
+    job_id: string;
+    /** `completed` or `completed_with_warning` (file.completed only). */
+    status?: 'completed' | 'completed_with_warning';
+    file_name: string;
+    total_emails: number;
+    valid_emails: number;
+    invalid_emails: number;
+    role_emails: number;
+    catchall_emails: number;
+    unknown_emails: number;
+    disposable_emails: number;
+    credits_used: number;
+    process_time_seconds: number;
+    download_url: string;
+    direct_download_url?: string;
+    direct_download_expires_at?: string;
+    error_message?: string;
+    /** @deprecated No longer sent. */
+    result_file_path?: string;
 }
+/** `data` of `domain_search.completed`. Sent for completed, completed_with_warning and failed. */
+interface DomainSearchWebhookData {
+    search_id: string;
+    /** Same value as `search_id`. */
+    job_id: string;
+    status: 'completed' | 'completed_with_warning' | 'failed';
+    domain: string;
+    emails_returned?: number;
+    /** More emails were found than `max_emails`. */
+    truncated?: boolean;
+    credits_charged?: number;
+    /** Present for completed_with_warning, for example `crawl_blocked` or `crawl_failed`. */
+    warnings?: string[];
+    error_code?: string;
+    error_message?: string;
+}
+/** `data` of `domain_search.batch_completed`. Sent for completed, completed_with_warning and failed. */
+interface DomainSearchBatchWebhookData {
+    batch_id: string;
+    /** Same value as `batch_id`. */
+    job_id: string;
+    status: 'completed' | 'completed_with_warning' | 'failed';
+    total_rows?: number;
+    found_rows?: number;
+    emails_returned?: number;
+    credits_charged?: number;
+    error_code?: string;
+    error_message?: string;
+}
+/** Body POSTed to the webhook URL; narrow on `event` to get the shape of `data`. */
+type WebhookPayload = {
+    event: 'file.completed' | 'file.failed';
+    timestamp: string;
+    data: FileWebhookData;
+} | {
+    event: 'domain_search.completed';
+    timestamp: string;
+    data: DomainSearchWebhookData;
+} | {
+    event: 'domain_search.batch_completed';
+    timestamp: string;
+    data: DomainSearchBatchWebhookData;
+};
 interface WebhookDeliveryCheck {
     /** The raw request body, exactly as received. */
     payload: string;
@@ -391,9 +471,12 @@ declare class BillionVerify {
     uploadFile(file: UploadSource, fileName: string, options?: FileUploadOptions): Promise<FileUploadResponse>;
     /**
      * Get the status of a file verification job.
-     * Supports long-polling with the timeout option (0-300 seconds).
+     * Supports long-polling with the timeout option (0-90 seconds): the request returns as soon as
+     * the job is completed, completed_with_warning, failed, cancelled or paused, with the same full object.
      */
     getFileJobStatus(jobId: string, options?: FileJobStatusOptions): Promise<FileJobStatusResponse>;
+    /** One page of file jobs, newest first: `items`, `has_more` and `next_cursor`. */
+    listFileJobs(options?: FileJobListOptions): Promise<FileJobPage>;
     /**
      * Download the result CSV of a completed job. Returns the final response (read it with
      * `.text()` or `.arrayBuffer()`). Filters combine with OR. The redirect to the pre-signed
@@ -493,4 +576,4 @@ declare class TimeoutError extends BillionVerifyError {
     constructor(message?: string);
 }
 
-export { type ApiError, type ApiResponse, AuthenticationError, type BatchVerifyOptions, type BatchVerifyResponse, type BatchVerifyResultItem, BillionVerify, type BillionVerifyConfig, BillionVerifyError, type CreditsResponse, type DeliverabilityBuckets, type DisposableCheckResponse, type DomainReputation, type DomainSearchBatchCreated, type DomainSearchBatchListOptions, type DomainSearchBatchOptions, type DomainSearchBatchPage, type DomainSearchBatchState, type DomainSearchBatchStatus, type DomainSearchCreated, type DomainSearchParams, type DomainSearchStatus, type FileJobResultsOptions, type FileJobRuntimeHints, type FileJobStatus, type FileJobStatusOptions, type FileJobStatusResponse, type FileUploadOptions, type FileUploadResponse, type HealthCheckResponse, InsufficientCreditsError, NotFoundError, RateLimitError, TimeoutError, ValidationError, type VerificationStatus, type VerifyOptions, type VerifyResponse, type Webhook, type WebhookConfig, type WebhookDeliveryCheck, type WebhookEvent, type WebhookPayload, verifyWebhookDelivery };
+export { type ApiError, type ApiResponse, AuthenticationError, type BatchVerifyOptions, type BatchVerifyResponse, type BatchVerifyResultItem, BillionVerify, type BillionVerifyConfig, BillionVerifyError, type CreditsResponse, type DeliverabilityBuckets, type DisposableCheckResponse, type DomainReputation, type DomainSearchBatchCreated, type DomainSearchBatchListOptions, type DomainSearchBatchOptions, type DomainSearchBatchPage, type DomainSearchBatchState, type DomainSearchBatchStatus, type DomainSearchBatchWebhookData, type DomainSearchCreated, type DomainSearchParams, type DomainSearchStatus, type DomainSearchWebhookData, type FileJobListItem, type FileJobListOptions, type FileJobPage, type FileJobResultsOptions, type FileJobRuntimeHints, type FileJobStatus, type FileJobStatusOptions, type FileJobStatusResponse, type FileUploadOptions, type FileUploadResponse, type FileWebhookData, type HealthCheckResponse, InsufficientCreditsError, NotFoundError, RateLimitError, TimeoutError, ValidationError, type VerificationStatus, type VerifyOptions, type VerifyResponse, type Webhook, type WebhookConfig, type WebhookDeliveryCheck, type WebhookEvent, type WebhookPayload, verifyWebhookDelivery };

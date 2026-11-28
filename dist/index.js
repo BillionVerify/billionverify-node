@@ -130,7 +130,7 @@ var DEFAULT_TIMEOUT = 3e4;
 var DEFAULT_RETRIES = 3;
 var MAX_BATCH_EMAILS = 50;
 var MAX_REDIRECTS = 5;
-var USER_AGENT = "billionverify-sdk/1.1.0";
+var USER_AGENT = "billionverify-sdk/1.2.0";
 var RETRYABLE_STATUSES = [429, 500, 502, 503];
 var REDIRECT_STATUSES = [301, 302, 303, 307, 308];
 var FILE_JOB_DONE = ["completed", "completed_with_warning", "failed", "cancelled", "paused"];
@@ -406,14 +406,15 @@ var BillionVerify = class _BillionVerify {
   }
   /**
    * Get the status of a file verification job.
-   * Supports long-polling with the timeout option (0-300 seconds).
+   * Supports long-polling with the timeout option (0-90 seconds): the request returns as soon as
+   * the job is completed, completed_with_warning, failed, cancelled or paused, with the same full object.
    */
   async getFileJobStatus(jobId, options) {
     const query = {};
     let customTimeout;
     if (options?.timeout !== void 0) {
-      if (options.timeout < 0 || options.timeout > 300) {
-        throw new ValidationError("Timeout must be between 0 and 300 seconds");
+      if (options.timeout < 0 || options.timeout > 90) {
+        throw new ValidationError("Timeout must be between 0 and 90 seconds");
       }
       query.timeout = options.timeout;
       if (options.timeout > 0) {
@@ -423,6 +424,12 @@ var BillionVerify = class _BillionVerify {
     return this.call("GET", `/v1/verify/file/${_BillionVerify.pathId(jobId)}`, {
       query,
       timeout: customTimeout
+    });
+  }
+  /** One page of file jobs, newest first: `items`, `has_more` and `next_cursor`. */
+  async listFileJobs(options) {
+    return this.call("GET", "/v1/verify/file", {
+      query: { limit: options?.limit, status: options?.status, cursor: options?.cursor }
     });
   }
   /**
