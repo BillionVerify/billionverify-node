@@ -14,7 +14,8 @@ jobs:
       - uses: actions/checkout@v4
 
       # Trusted publishing (OIDC) needs npm >= 11.5.1; no NPM_TOKEN involved.
-      # npm signs provenance automatically when it publishes through trusted publishing.
+      # The trusted publisher only allows staged publishing: this stages the version,
+      # and a maintainer approves it under npmjs.com > Staged Packages (2FA).
       - uses: actions/setup-node@v4
         with:
           node-version: "24"
@@ -24,4 +25,6 @@ jobs:
 
       - run: npm ci
       - run: npm run build
-      - run: npm publish --access public
+      - run: npm stage publish --access public
+        env:
+          NPM_CONFIG_PROVENANCE: 'true'
