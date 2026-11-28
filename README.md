@@ -135,11 +135,16 @@ console.log(upload.task_id); // 'task_abc123xyz'
 
 // Check job status (with optional long-polling)
 const status = await client.getFileJobStatus(upload.task_id, {
-  timeout: 30,  // Optional: Long-poll for up to 30 seconds (0-300)
+  timeout: 30,  // Optional: Long-poll for up to 30 seconds (0-90); returns early once the job ends or pauses
 });
+console.log(status.file_name); // 'emails.csv'
 console.log(status.progress); // 45
 console.log(status.status); // 'preparing', 'pending', 'running', 'processing', 'merging', 'paused', 'completed', 'completed_with_warning', 'failed' or 'cancelled'
 console.log(status.deliverability_buckets?.strict_deliverable);
+
+// List jobs, newest first (one page; pass next_cursor as cursor while has_more)
+const page = await client.listFileJobs({ limit: 20, status: 'completed' });
+page.items.forEach((job) => console.log(job.task_id, job.file_name, job.status));
 
 // Wait for completion (polling)
 const completed = await client.waitForFileJobCompletion(
@@ -198,7 +203,7 @@ console.log(health);
 // Create a webhook
 const webhook = await client.createWebhook({
   url: 'https://your-app.com/webhooks/billionverify',
-  events: ['file.completed', 'file.failed'],
+  events: ['file.completed', 'file.failed', 'domain_search.completed', 'domain_search.batch_completed'],
 });
 console.log(webhook.id);     // 'wh_abc123'
 console.log(webhook.secret); // 'whsec_xyz789' (only returned on creation)
@@ -225,6 +230,10 @@ const isValid = client.verifyWebhookDelivery({
 
 - `file.completed` - Fired when a file verification job completes successfully
 - `file.failed` - Fired when a file verification job fails
+- `domain_search.completed` - Fired when a domain search ends: `completed`, `completed_with_warning` or `failed` (see `data.status`). `data` has `search_id`, `domain`, `emails_returned`, `truncated`, `credits_charged`, `warnings`, `error_code` and `error_message`.
+- `domain_search.batch_completed` - Fired when a batch domain search ends, with the same three statuses. `data` has `batch_id`, `total_rows`, `found_rows`, `emails_returned`, `credits_charged`, `error_code` and `error_message`.
+
+Every delivery carries an `X-Webhook-Delivery-ID` header. Failed deliveries are retried, so the same ID can arrive more than once; handle deliveries idempotently. `WebhookPayload` is a union on `event`, so check `payload.event` before reading `payload.data`.
 
 ### Webhook Payload Example
 

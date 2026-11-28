@@ -12,6 +12,8 @@ import {
   FileJobStatusOptions,
   FileJobStatusResponse,
   FileJobResultsOptions,
+  FileJobListOptions,
+  FileJobPage,
   CreditsResponse,
   WebhookConfig,
   Webhook,
@@ -369,7 +371,8 @@ export class BillionVerify {
 
   /**
    * Get the status of a file verification job.
-   * Supports long-polling with the timeout option (0-300 seconds).
+   * Supports long-polling with the timeout option (0-90 seconds): the request returns as soon as
+   * the job is completed, completed_with_warning, failed, cancelled or paused, with the same full object.
    */
   async getFileJobStatus(
     jobId: string,
@@ -379,8 +382,8 @@ export class BillionVerify {
     let customTimeout: number | undefined;
 
     if (options?.timeout !== undefined) {
-      if (options.timeout < 0 || options.timeout > 300) {
-        throw new ValidationError('Timeout must be between 0 and 300 seconds');
+      if (options.timeout < 0 || options.timeout > 90) {
+        throw new ValidationError('Timeout must be between 0 and 90 seconds');
       }
       query.timeout = options.timeout;
       if (options.timeout > 0) {
@@ -391,6 +394,13 @@ export class BillionVerify {
     return this.call<FileJobStatusResponse>('GET', `/v1/verify/file/${BillionVerify.pathId(jobId)}`, {
       query,
       timeout: customTimeout,
+    });
+  }
+
+  /** One page of file jobs, newest first: `items`, `has_more` and `next_cursor`. */
+  async listFileJobs(options?: FileJobListOptions): Promise<FileJobPage> {
+    return this.call<FileJobPage>('GET', '/v1/verify/file', {
+      query: { limit: options?.limit, status: options?.status, cursor: options?.cursor },
     });
   }
 

@@ -2,7 +2,7 @@
  * Webhook Examples
  *
  * This example demonstrates:
- * - Creating webhooks (events: file.completed, file.failed)
+ * - Creating webhooks (events: file.completed, file.failed, domain_search.completed, domain_search.batch_completed)
  * - Listing webhooks
  * - Deleting webhooks
  * - Verifying webhook signatures
@@ -276,8 +276,17 @@ app.post('/webhooks/billionverify', (req, res) => {
       // await handleFailedJob(payload.data);
       break;
 
-    default:
-      console.log('Unknown event:', payload.event);
+    case 'domain_search.completed':
+      // Sent for completed, completed_with_warning and failed
+      console.log('Domain search ended:', payload.data.search_id, payload.data.status);
+      console.log('Emails returned:', payload.data.emails_returned);
+      // const search = await client.getDomainSearch(payload.data.search_id);
+      break;
+
+    case 'domain_search.batch_completed':
+      console.log('Batch domain search ended:', payload.data.batch_id, payload.data.status);
+      // const csv = await client.downloadDomainSearchBatchResults(payload.data.batch_id);
+      break;
   }
 
   // Return 200 OK to acknowledge receipt

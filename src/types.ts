@@ -134,7 +134,10 @@ export interface FileUploadResponse {
 }
 
 export interface FileJobStatusOptions {
-  /** Long-polling seconds (0-300). */
+  /**
+   * Long-polling seconds (0-90). The request returns as soon as the job is completed,
+   * completed_with_warning, failed, cancelled or paused, with the same full object.
+   */
   timeout?: number;
 }
 
@@ -158,6 +161,8 @@ export interface FileJobRuntimeHints {
 
 export interface FileJobStatusResponse {
   task_id: string;
+  /** Original name of the uploaded file. */
+  file_name?: string | null;
   status: FileJobStatus;
   stage?: 'verifying' | 'retry_tail' | 'generating_report' | null;
   pending_retry_emails?: number | null;
@@ -210,6 +215,42 @@ export interface FileJobStatusResponse {
   progress_percent?: number;
 }
 
+export interface FileJobListOptions {
+  /** 1-100, default 20. */
+  limit?: number;
+  status?: FileJobStatus;
+  /** `next_cursor` of the previous page. */
+  cursor?: string;
+}
+
+/** One job in `GET /v1/verify/file`: a subset of `FileJobStatusResponse`. */
+export interface FileJobListItem {
+  task_id: string;
+  status: FileJobStatus;
+  file_name?: string | null;
+  progress: number;
+  total_emails: number;
+  processed_emails: number;
+  valid_emails: number;
+  invalid_emails: number;
+  role_emails: number;
+  catchall_emails: number;
+  unknown_emails: number;
+  risky_emails: number;
+  disposable_emails: number;
+  started_at?: string;
+  completed_at?: string | null;
+  error_message?: string | null;
+  result_download_available?: boolean;
+  download_url?: string | null;
+}
+
+export interface FileJobPage {
+  items: FileJobListItem[];
+  has_more: boolean;
+  next_cursor?: string | null;
+}
+
 export interface FileJobResultsOptions {
   valid?: boolean;
   invalid?: boolean;
@@ -230,7 +271,11 @@ export interface CreditsResponse {
   last_updated: string;
 }
 
-export type WebhookEvent = 'file.completed' | 'file.failed';
+export type WebhookEvent =
+  | 'file.completed'
+  | 'file.failed'
+  | 'domain_search.completed'
+  | 'domain_search.batch_completed';
 
 export interface WebhookConfig {
   url: string;
@@ -251,29 +296,65 @@ export interface Webhook {
   updated_at: string;
 }
 
-export interface WebhookPayload {
-  event: WebhookEvent;
-  timestamp: string;
-  data: {
-    job_id: string;
-    file_name: string;
-    total_emails: number;
-    valid_emails: number;
-    invalid_emails: number;
-    role_emails: number;
-    catchall_emails: number;
-    unknown_emails: number;
-    disposable_emails: number;
-    credits_used: number;
-    process_time_seconds: number;
-    download_url: string;
-    direct_download_url?: string;
-    direct_download_expires_at?: string;
-    error_message?: string;
-    /** @deprecated No longer sent. */
-    result_file_path?: string;
-  };
+/** `data` of `file.completed` and `file.failed`. */
+export interface FileWebhookData {
+  job_id: string;
+  /** `completed` or `completed_with_warning` (file.completed only). */
+  status?: 'completed' | 'completed_with_warning';
+  file_name: string;
+  total_emails: number;
+  valid_emails: number;
+  invalid_emails: number;
+  role_emails: number;
+  catchall_emails: number;
+  unknown_emails: number;
+  disposable_emails: number;
+  credits_used: number;
+  process_time_seconds: number;
+  download_url: string;
+  direct_download_url?: string;
+  direct_download_expires_at?: string;
+  error_message?: string;
+  /** @deprecated No longer sent. */
+  result_file_path?: string;
 }
+
+/** `data` of `domain_search.completed`. Sent for completed, completed_with_warning and failed. */
+export interface DomainSearchWebhookData {
+  search_id: string;
+  /** Same value as `search_id`. */
+  job_id: string;
+  status: 'completed' | 'completed_with_warning' | 'failed';
+  domain: string;
+  emails_returned?: number;
+  /** More emails were found than `max_emails`. */
+  truncated?: boolean;
+  credits_charged?: number;
+  /** Present for completed_with_warning, for example `crawl_blocked` or `crawl_failed`. */
+  warnings?: string[];
+  error_code?: string;
+  error_message?: string;
+}
+
+/** `data` of `domain_search.batch_completed`. Sent for completed, completed_with_warning and failed. */
+export interface DomainSearchBatchWebhookData {
+  batch_id: string;
+  /** Same value as `batch_id`. */
+  job_id: string;
+  status: 'completed' | 'completed_with_warning' | 'failed';
+  total_rows?: number;
+  found_rows?: number;
+  emails_returned?: number;
+  credits_charged?: number;
+  error_code?: string;
+  error_message?: string;
+}
+
+/** Body POSTed to the webhook URL; narrow on `event` to get the shape of `data`. */
+export type WebhookPayload =
+  | { event: 'file.completed' | 'file.failed'; timestamp: string; data: FileWebhookData }
+  | { event: 'domain_search.completed'; timestamp: string; data: DomainSearchWebhookData }
+  | { event: 'domain_search.batch_completed'; timestamp: string; data: DomainSearchBatchWebhookData };
 
 export interface WebhookDeliveryCheck {
   /** The raw request body, exactly as received. */

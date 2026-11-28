@@ -206,8 +206,25 @@ describe('BillionVerify client', () => {
       mockFetch.mockResolvedValueOnce(envelope({ task_id: 'job-1', status: 'running' }));
       await client.getFileJobStatus('job-1', { timeout: 60 });
       expect(lastCall().url).toBe(`${BASE}/v1/verify/file/job-1?timeout=60`);
-      await expect(client.getFileJobStatus('job-1', { timeout: 301 })).rejects.toThrow(ValidationError);
+      mockFetch.mockResolvedValueOnce(envelope({ task_id: 'job-1', file_name: 'emails.csv', status: 'completed' }));
+      expect((await client.getFileJobStatus('job-1', { timeout: 90 })).file_name).toBe('emails.csv');
+      expect(lastCall().url).toBe(`${BASE}/v1/verify/file/job-1?timeout=90`);
+      await expect(client.getFileJobStatus('job-1', { timeout: 91 })).rejects.toThrow(ValidationError);
       await expect(client.getFileJobStatus('job-1', { timeout: -1 })).rejects.toThrow(ValidationError);
+    });
+
+    it('lists file jobs one page at a time', async () => {
+      mockFetch.mockResolvedValueOnce(
+        envelope({ items: [{ task_id: 'job-1', status: 'completed', file_name: 'emails.csv' }], has_more: true, next_cursor: 'c2' })
+      );
+      const page = await client.listFileJobs({ limit: 5, status: 'completed', cursor: 'c1' });
+      expect(lastCall().url).toBe(`${BASE}/v1/verify/file?limit=5&status=completed&cursor=c1`);
+      expect(page.items[0].file_name).toBe('emails.csv');
+      expect(page.next_cursor).toBe('c2');
+
+      mockFetch.mockResolvedValueOnce(envelope({ items: [], has_more: false }));
+      await client.listFileJobs();
+      expect(lastCall().url).toBe(`${BASE}/v1/verify/file`);
     });
 
     it('escapes ids in paths', async () => {

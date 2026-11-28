@@ -120,7 +120,7 @@ async function getJobStatusExample(taskId: string) {
     // Long-polling status check (waits up to 30 seconds for status change)
     console.log('Checking status with long-polling (30s timeout)...');
     const statusWithPolling = await client.getFileJobStatus(taskId, {
-      timeout: 30, // Wait up to 30 seconds for status change (0-300)
+      timeout: 30, // Wait up to 30 seconds (0-90); returns early once the job ends or pauses
     });
     printJobStatus(statusWithPolling);
 

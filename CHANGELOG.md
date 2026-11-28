@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- New `listFileJobs({ limit, status, cursor })` for `GET /v1/verify/file`: one page of file jobs, newest first, with `has_more` and `next_cursor`.
+- `getFileJobStatus` accepts a `timeout` of 0-90 seconds (was 0-300). The server returns as soon as the job is completed, completed_with_warning, failed, cancelled or paused, with the same full object as without `timeout`.
+- File job status and list items carry `file_name`.
+- `WebhookEvent` adds `domain_search.completed` and `domain_search.batch_completed`; `WebhookPayload` is now a union on `event` with `FileWebhookData`, `DomainSearchWebhookData` and `DomainSearchBatchWebhookData`.
+
 ## 1.1.0
 
 - Requests authenticate with the `BV-API-KEY` header (was `EV-API-KEY`).
