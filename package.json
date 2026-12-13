@@ -1,6 +1,6 @@
 {
   "name": "billionverify-sdk",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Official BillionVerify Node.js SDK for email verification",
   "main": "dist/index.js",
   "module": "dist/index.mjs",
