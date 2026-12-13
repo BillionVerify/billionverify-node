@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.2.1
+## 1.2.2
 
 - The README links the free [BillionVerify Email Checker](https://billionverify.com/email-checker): no sign-up, a live SMTP check on a single address, and unlimited runs of up to 1,000 addresses.
 
